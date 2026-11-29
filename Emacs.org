@@ -7623,7 +7623,17 @@ possible elements."
                               (org-element-property :todo-keyword element))
                              my/org-done-statuses))
             due-string))
-         (string (s-join " " (-non-nil (mapcar #'symbol-value display)))))
+         (string
+          (s-join " "
+                  (--keep (pcase-exhaustive it
+                            ('todo-keyword todo-keyword)
+                            ('priority-string priority-string)
+                            ('closed-string closed-string)
+                            ('clock-string clock-string)
+                            ('due-string due-string)
+                            ('due-string-when-open due-string-when-open)
+                            ('title title))
+                          display))))
     (remove-list-of-text-properties 0 (length string) '(line-prefix) string)
     (propertize string
                 'org-agenda-type 'search
@@ -7656,7 +7666,13 @@ VALUES is a list of parameters to extract from the task."
                   :raw-value (org-element-property :closed element))) )
     (mapconcat
      (lambda (key)
-       (let ((value (symbol-value key)))
+       (let ((value (pcase-exhaustive key
+                      ('todo-keyword todo-keyword)
+                      ('priority priority)
+                      ('title title)
+                      ('deadline deadline)
+                      ('scheduled scheduled)
+                      ('closed closed))))
          (cond ((numberp value) (format "%010d" value))
                ((stringp value) value)
                ((null value) (make-string 1 0))
