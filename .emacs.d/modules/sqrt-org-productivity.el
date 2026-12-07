@@ -19,6 +19,7 @@
                                  (concat org-directory "/" f))
                                '("inbox.org"
                                  "misc/habit.org"
+                                 "planning/reviews.org"
                                  "contacts.org")))))
     (setq org-refile-targets
           `(,@(mapcar
@@ -2625,28 +2626,10 @@ With prefix ARG, choose a file from `org-agenda-files'."
       (insert "
 
 Review checklist (/delete this after review/):
-- [ ] Clear email inbox
 - [ ] Reconcile ledger
 - [ ] Reconcile other stats
 - [ ] Clear [[file:~/Downloads][downloads]] and [[file:~/00-Scratch][scratch]] folders
 - [ ] Process [[file:~/30-39 Life/35 Photos/35.00 Inbox/][photo inbox]]
-- [ ] Process [[file:../inbox.org][inbox]]
-- [ ] Create [[file:../planning/recurring.org][recurring tasks]] for next week
-- [ ] Task check:
-  - [[elisp:(org-ql-view \"Focus: Tasks without focus\")][org-ql: unfocused tasks]] - focus them
-  - [[elisp:(org-ql-view \"Review: WAIT\")][org-ql: WAIT]] - ich warte...
-  - [[elisp:(org-ql-view \"Fix: Passed events\")][org-ql: Fix passed events]]
-  - [[elisp:(org-ql-view \"Review: Missed deadlines\")][org-ql: Review missed deadlines]] - move to backlog or reschedule
-  - [[elisp:(org-ql-view \"Review: Stale tasks\")][org-ql: Stale tasks]] - move to backlog or reschedule
-- [ ] [[file:../planning/focus-pocus.org::*Focuses][Focus]] check:
-  - Review currently active focuses
-- [ ] Agenda check:
-  - Check [[file:/home/planning/focus-pocus.org::*Planning][Focused planning]] with agenda (-1 / +2 weeks)
-- [ ] Final check
-  - [[elisp:(org-ql-view \"Fix: Missing timestamps\")][org-ql: Fix missing timestamps]]
-  - [[elisp:(org-ql-view \"Fix: Missing effort\")][org-ql: Fix missing effort]]
-  - [[elisp:(my/backlog)][org-ql: Backlog]] - check if something's missing
-- [ ] Run auto-archiving
 - [ ] Review journal records
 ")
 
@@ -2764,6 +2747,62 @@ TODO Write something, maybe? "))))
 (with-eval-after-load 'org-journal
   (my-leader-def "ojz" #'my/org-review-zk))
 
+(let ((checklist '"Review checklist (/delete this after review/):
+- [ ] Clear email inbox
+- [ ] Process [[file:../inbox.org][inbox]]
+- [ ] Create [[file:../planning/recurring.org][recurring tasks]] for next week
+- [ ] Task check:
+  - [[elisp:(org-ql-view \"Focus: Tasks without focus\")][org-ql: unfocused tasks]] - focus them
+  - [[elisp:(org-ql-view \"Review: WAIT\")][org-ql: WAIT]] - ich warte...
+  - [[elisp:(org-ql-view \"Fix: Passed events\")][org-ql: Fix passed events]]
+  - [[elisp:(org-ql-view \"Review: Missed deadlines\")][org-ql: Review missed deadlines]] - move to backlog or reschedule
+  - [[elisp:(org-ql-view \"Review: Stale tasks\")][org-ql: Stale tasks]] - move to backlog or reschedule
+- [ ] [[file:../planning/focus-pocus.org::*Focuses][Focus]] check:
+  - Review currently active focuses
+- [ ] Agenda check:
+  - Check [[file:/home/planning/focus-pocus.org::*Planning][Focused planning]] with agenda (-1 / +2 weeks)
+- [ ] Final check
+  - [[elisp:(org-ql-view \"Fix: Missing timestamps\")][org-ql: Fix missing timestamps]]
+  - [[elisp:(org-ql-view \"Fix: Missing effort\")][org-ql: Fix missing effort]]
+  - [[elisp:(my/backlog)][org-ql: Backlog]] - check if something's missing
+- [ ] Run auto-archiving
+"))
+(defvar my/org-agenda-review--checklist nil)
+(setq my/org-agenda-review--checklist checklist)
+
+(defun my/org-agenda-review--checklist ()
+  (let ((buffer (get-buffer-create "*Agenda Review*")))
+    (with-current-buffer buffer
+      (when (zerop (buffer-size))
+        (org-mode)
+        (insert my/org-agenda-review--checklist)
+        (goto-char (point-min))
+        (set-buffer-modified-p nil)))
+    (pop-to-buffer buffer)))
+)
+
+(setq my/org-agenda-review-file (concat org-directory "/planning/reviews.org"))
+
+(with-eval-after-load 'org-capture
+  (setf (alist-get "r" org-capture-templates nil nil #'equal)
+        `("Review" entry (file ,my/org-agenda-review-file)
+          ,(concat "** TODO Agenda Review %t\n"
+                   "/Started on/ %U\n"
+                   "%?")
+          :prepend t
+          :clock-in t
+          :clock-keep t
+          :immediate-finish t
+          :jump-to-captured t)))
+
+(defun my/org-review-agenda ()
+  (interactive)
+  (org-capture nil "r")
+  (my/org-agenda-review--checklist))
+
+(with-eval-after-load 'org-journal
+  (my-leader-def "oja" #'my/org-review-agenda))
+
 (defun my/org-process-task ()
   (interactive)
   (let* ((heading (save-excursion
@@ -2791,6 +2830,91 @@ TODO Write something, maybe? "))))
     (when need-refile
       (with-local-quit
         (org-refile)))))
+
+(defun my/org-create-recurring-tasks ()
+  (interactive)
+  (let* ((today (calendar-current-date))
+         (monday (- (calendar-absolute-from-gregorian today)
+                    (mod (+ 6 (calendar-day-of-week today)) 7)))
+         (weekdays '("Mon" "Tue" "Wed" "Thu" "Fri" "Sat" "Sun")))
+    (with-current-buffer
+        (find-file-noselect
+         (expand-file-name "planning/recurring.org" org-directory))
+      (org-map-entries
+       (lambda ()
+         (let ((name (org-get-heading t t t t))
+               (file (org-entry-get nil "ORG_FILE"))
+               (path (org-entry-get nil "PATH"))
+               (times (org-entry-get-multivalued-property nil "TIME")))
+           (when (and file path times)
+             (with-current-buffer
+                 (find-file-noselect
+                  (expand-file-name file org-directory))
+               (org-with-wide-buffer
+                (goto-char (org-find-olp (split-string path "/") t))
+                (let* ((parent (point))
+                       (level (1+ (org-outline-level)))
+                       (regexp (concat "^" (regexp-quote name)
+                                       " \\([0-9]+\\)$"))
+                       (number 0))
+                  ;; Find the highest existing number.
+                  (org-map-entries
+                   (lambda ()
+                     (let ((title (org-get-heading t t t t)))
+                       (when (and (= (org-outline-level) level)
+                                  (string-match regexp title))
+                         (setq number
+                               (max number
+                                    (string-to-number
+                                     (match-string 1 title)))))))
+                   nil 'tree)
+
+                  ;; Create an entry for each weekday/time pair.
+                  (while times
+                    (let* ((weekday (pop times))
+                           (time (pop times))
+                           (offset (cl-position weekday weekdays
+                                                :test #'string-equal))
+                           (date (calendar-gregorian-from-absolute
+                                  (+ monday offset)))
+                           (timestamp
+                            (format "%04d-%02d-%02d %s"
+                                    (nth 2 date) (nth 0 date)
+                                    (nth 1 date) time))
+                           (heading (format "%s %d" name (1+ number))))
+                      (when (y-or-n-p
+                             (format "Create %s (%s)? " heading timestamp))
+                        (goto-char parent)
+
+                        ;; Find the first sibling scheduled after the new entry.
+                        (let* ((target-time (org-read-date nil t timestamp))
+                               (before
+                                (catch 'later
+                                  (org-map-entries
+                                   (lambda ()
+                                     (when (= (org-outline-level) level)
+                                       (let ((scheduled (org-get-scheduled-time (point))))
+                                         (when (and scheduled
+                                                    (time-less-p target-time scheduled))
+                                           (throw 'later (point))))))
+                                   nil 'tree)
+                                  nil)))
+
+                          (if before
+                              (goto-char before)
+                            (goto-char parent)
+                            (org-end-of-subtree t t)))
+
+                        ;; Insert and schedule the new entry.
+                        (unless (bolp) (insert "\n"))
+                        (let ((pos (point)))
+                          (insert (make-string level ?*)
+                                  " FUTURE " heading "\n")
+                          (goto-char pos)
+                          (org-schedule nil timestamp))
+                        (cl-incf number)
+                        (save-buffer))))))))))
+       nil 'file))))
 
 (use-package org-contacts
   :straight (:type git :repo "https://repo.or.cz/org-contacts.git")
