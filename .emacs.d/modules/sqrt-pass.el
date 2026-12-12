@@ -13,8 +13,8 @@
     (my/password-store-get entry)))
 
 (defun my/password-store-get-field (entry field)
-  (if-let (field (password-store-get-field entry field))
-      field
+  (if-let* ((value (password-store-get-field entry field)))
+      value
     (my/password-store-get-field entry field)))
 
 (provide 'sqrt-pass)
