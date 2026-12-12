@@ -24,6 +24,7 @@ arch = {
     "htop",
     "eza",
     "ncurses",
+    "pi-coding-agent-bin",
     "openai-codex-bin",
     "bottom",
     "alacritty",

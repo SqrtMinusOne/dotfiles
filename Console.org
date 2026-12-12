@@ -673,7 +673,7 @@ It provides pretty sane defaults, so the config is not too large. I rebind the p
 ** Term settings
 I have no idea how and why these statements work.
 #+begin_src conf-space
-set -g default-terminal "screen-256color"
+set -g default-terminal "tmux-256color"
 set -ga terminal-overrides ",*256col*:Tc"
 #+end_src
 
@@ -957,10 +957,11 @@ update_check = false
 enter_accept = true
 keymap_mode = "vim-insert"
 #+end_src
-* Codex
-| Arch dependency  |
-|------------------|
-| openai-codex-bin |
+* AI Agents
+| Arch dependency     |
+|---------------------|
+| openai-codex-bin    |
+| pi-coding-agent-bin |
 * SSH
 I guess there are no secrets here.
 

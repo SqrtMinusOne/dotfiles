@@ -1,0 +1,10 @@
+{
+  "lastChangelogVersion": "1.10.0",
+  "theme": "cream-contrast",
+  "packages": [
+    "npm:pi-permission-modes"
+  ],
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-permission-modes\",\"scope\":\"user\"}": "2.7.2"
+  }
+}
