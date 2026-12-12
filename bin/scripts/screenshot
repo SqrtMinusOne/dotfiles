@@ -6,5 +6,6 @@ mkdir -p "$(dirname "$output_filename")"
 maim -s |
     satty --filename - \
           --output-filename "$output_filename" \
+          --input-scale 1 \
           --copy-command "xclip -selection clipboard -t image/png -i"
 # Screenshots:1 ends here
