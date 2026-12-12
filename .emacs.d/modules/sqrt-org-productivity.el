@@ -2922,8 +2922,9 @@ TODO Write something, maybe? "))))
   :config
   (setq org-contacts-files (list
                             (concat org-directory "/contacts.org")))
-  (add-to-list 'org-contacts-completion-enabled-mode-list
-               'notmuch-message-mode))
+  ;; (add-to-list 'org-contacts-completion-enabled-mode-list
+  ;;              'notmuch-message-mode)
+  )
 
 (use-package org-drill
   :straight t

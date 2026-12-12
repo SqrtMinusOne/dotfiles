@@ -18,6 +18,7 @@
   :init
   (my/use-colors
    (notmuch-wash-cited-text :foreground (doom-color 'yellow)))
+  (setq notmuch-address-command 'as-is)
   :config
   (setq notmuch-fcc-dirs
         '(("pvkorytov@etu.ru" . "pvkorytov_etu_mbox/Sent")
@@ -37,9 +38,6 @@
    "d" #'my/notmuch-toggle-trash
    "i" #'my/notmuch-toggle-inbox
    "u" #'my/notmuch-toggle-unread)
-  ;; Use org-contacts for completion
-  (require 'org-contacts)
-  (setq notmuch-address-command 'as-is)
   (add-hook 'notmuch-hello-mode-hook
             (lambda () (display-line-numbers-mode 0))))
 
@@ -59,10 +57,6 @@
         (:name "main (unread)" :query "tag:main AND tag:unread" :key "mu")
         (:name "main (sent)" :query "tag:main AND tag:sent" :key "ms")
         (:name "main (all mail)" :query "tag:main" :key "ma")
-        (:name "progin (inbox)" :query "tag:progin AND tag:inbox" :key "pi")
-        (:name "progin (unread)" :query "tag:progin AND tag:unread" :key "pu")
-        (:name "progin (sent)" :query "tag:progin AND tag:sent" :key "ps")
-        (:name "progin (all mail)" :query "tag:progin" :key "pa")
         (:name "pvkorytov (inbox)" :query "tag:pvkorytov AND tag:inbox" :key "vi")
         (:name "pvkorytov (unread)" :query "tag:pvkorytov AND tag:unread" :key "vu")
         (:name "pvkorytov (sent)" :query "tag:pvkorytov AND tag:sent" :key "vs")

@@ -9905,8 +9905,12 @@ It seems the package has been somewhat revived in the recent months. It used thi
   :config
   (setq org-contacts-files (list
                             (concat org-directory "/contacts.org")))
-  (add-to-list 'org-contacts-completion-enabled-mode-list
-               'notmuch-message-mode))
+  ;; (add-to-list 'org-contacts-completion-enabled-mode-list
+  ;;              'notmuch-message-mode)
+
+  ;; I don't want the completion anymore
+  (remove-hook 'message-mode-hook
+               #'org-contacts-email-setup-completion-at-point))
 #+end_src
 
 An example contact entry can look like this:
@@ -12236,6 +12240,153 @@ Custom keybindings.
   (setq gnus-sum-thread-tree-single-leaf "\\-> ")
   (setq gnus-sum-thread-tree-vertical "| "))
 #+end_src
+*** EBDB
+:PROPERTIES:
+:MODULE_NAME: mail
+:header-args:emacs-lisp: :tangle /home/pavel/.emacs.d/modules/sqrt-mail.el :comments links
+:END:
+[[https://github.com/girzel/ebdb/][EBDB]] is an Emacs contact management package.
+**** General settings
+#+begin_src emacs-lisp
+(use-package ebdb
+  :straight t
+  :init
+  (my-leader-def
+    "aC" (my/command-in-persp "EBDB" "EBDB" 0 (ebdb-display-all-records)))
+  (my/persp-add-rule
+    ebdb-mode 0 "EBDB")
+  :commands (ebdb-open)
+  :config
+  (require 'ebdb-notmuch)
+  (require 'ebdb-message)
+
+  (remove-hook 'notmuch-mua-send-hook #'ebdb-message-auto-update)
+
+  (setq ebdb-sources
+        (list (expand-file-name "ebdb/contacts.ebbb" org-directory)))
+  (setq ebdb-permanent-ignores-file
+        (expand-file-name "ebdb/ignored-mails" org-directory))
+  (setq ebdb-record-self "42fdc92c-decf-4da6-8e3b-2c2ff907a849")
+  (setq ebdb-save-on-exit t)
+
+  ;; Completion
+  (setq ebdb-complete-mail 'capf)
+
+  (add-to-list 'completion-category-overrides
+               '(ebdb-contact (styles orderless substring basic)))
+  (remove-hook 'notmuch-message-mode-hook #'ebdb-insinuate-notmuch-message))
+#+end_src
+
+It doesn't support evil, so:
+#+begin_src emacs-lisp
+(with-eval-after-load 'ebdb
+  (general-define-key
+   :states '(normal)
+   :keymaps '(ebdb-mode-map)
+
+   ;; Records
+   "c" #'ebdb-create-record
+   "C" #'ebdb-create-record-extended
+   "i" #'ebdb-insert-field
+   "e" #'ebdb-edit-field
+   "E" #'ebdb-edit-field-customize
+   "t" #'ebdb-toggle-records-format
+   "T" #'ebdb-toggle-all-records-format
+   ";" #'ebdb-edit-foo
+   "dd" #'ebdb-delete-field-or-record
+   "RET" #'ebdb-record-action
+   "m" #'ebdb-toggle-record-mark
+   "U" #'ebdb-unmark-all-records
+
+   ;; Nav
+   "J" #'ebdb-next-record
+   "K" #'ebdb-prev-record
+
+   ;; Database
+   "gr" #'ebdb-reload-database
+   "gs" #'ebdb-save-ebdb
+   "gd" #'ebdb-disable-database
+
+   ;; Search
+   "//" #'ebdb
+   "/n" #'ebdb-search-name
+   "/a" #'ebdb-search-address
+   "/m" #'ebdb-search-mail
+   "/t" #'ebdb-search-tags
+   "/x" #'ebdb-search-user-fields
+
+   ;; Misc
+   "q" #'quit-window)
+
+  (with-eval-after-load 'notmuch-show
+    (general-define-key
+     :states '(normal)
+     :keymaps '(notmuch-show-mode-map)
+     ";:" #'ebdb-mua-update-records
+     ";;" #'ebdb-mua-display-records
+     ";\"" #'ebdb-mua-in-ebdb-buffer)))
+#+end_src
+**** Fix database after =org-contacts= import
+On my setup, =ebdb-migrate-from-org-contacts= saves some propertized strings to its database. This cleans it up.
+
+#+begin_src emacs-lisp
+(defun my/ebdb-clean-given-names (db)
+  "Remove text properties from primary given names in EBDB file DB.
+Confirm the number of affected contacts and back up the file before
+saving.  Keep the original name characters, UUIDs and record timestamps."
+  (interactive (list (ebdb-prompt-for-db nil t)))
+  (unless (object-of-class-p db 'ebdb-db-file)
+    (user-error "Select a file-backed EBDB database"))
+  (let ((file (slot-value db 'file))
+        changes)
+    (dolist (record (slot-value db 'records))
+      (when-let* ((name (ebdb-record-field record 'name))
+                  ((object-of-class-p name 'ebdb-field-name-complex))
+                  (given (slot-value name 'given-names))
+                  (plain (mapcar #'substring-no-properties given)))
+        (unless (equal-including-properties given plain)
+          (push (cons name plain) changes))))
+    (cond
+     ((null changes)
+      (message "All given names are already plain strings"))
+     ((ebdb-db-dirty db)
+      (user-error "Save pending edits with M-x ebdb-save-ebdb first"))
+     ((yes-or-no-p
+       (format "Back up %s and clean given names for %d contact%s? "
+               file (length changes) (if (cdr changes) "s" "")))
+      (ebdb-db-editable db)
+      (let ((backup (make-temp-file (concat file ".before-cleanup-") nil ".bak")))
+        (copy-file file backup t)
+        (set-file-modes backup #o600)
+        ;; Edit only the stored strings.  Re-parsing the full name could
+        ;; change its components and mark the contact as recently edited.
+        (dolist (change changes)
+          (setf (slot-value (car change) 'given-names) (cdr change)))
+        (setf (slot-value db 'dirty) t)
+        (ebdb-db-save db)
+        (message "Cleaned %d contact%s.  Backup saved to %s"
+                 (length changes) (if (cdr changes) "s" "") backup))))))
+#+end_src
+**** Contact harvesting
+There's already an extensive contacts harvesting functionality in EBDB. The main entry points are:
+- =ebdb-mua-update-records= to harvest the current message,
+- =ebdb-snarf= to harvest an email at point.
+
+Harvest contacts when sending emails:
+#+begin_src emacs-lisp
+(setq ebdb-message-auto-update-p 'query)
+#+end_src
+
+Not sure what this is meant to do:
+#+begin_src emacs-lisp
+(setq ebdb-create-update-roles nil)
+#+end_src
+
+Harvest all emails, otherwise it's only harvesting the first one, which is my email:
+#+begin_src emacs-lisp
+(setq ebdb-message-all-addresses t)
+#+end_src
+
 *** EMMS
 :PROPERTIES:
 :MODULE_NAME: emms

@@ -478,6 +478,7 @@ And notmuch settings:
   :init
   (my/use-colors
    (notmuch-wash-cited-text :foreground (doom-color 'yellow)))
+  (setq notmuch-address-command 'as-is)
   :config
   (setq notmuch-fcc-dirs
         '(("pvkorytov@etu.ru" . "pvkorytov_etu_mbox/Sent")
@@ -497,9 +498,6 @@ And notmuch settings:
    "d" #'my/notmuch-toggle-trash
    "i" #'my/notmuch-toggle-inbox
    "u" #'my/notmuch-toggle-unread)
-  ;; Use org-contacts for completion
-  (require 'org-contacts)
-  (setq notmuch-address-command 'as-is)
   (add-hook 'notmuch-hello-mode-hook
             (lambda () (display-line-numbers-mode 0))))
 #+end_src
