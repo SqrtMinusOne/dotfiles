@@ -4241,7 +4241,7 @@ This section generates manifests for various desktop software that I'm using.
 | browsers | ungoogled-chromium-bin |
 | browsers | firefox                |
 | browsers | firefox-tridactyl      |
-| browsers  | torbrowser-launcher    |
+| browsers | torbrowser-launcher    |
 ** Office & Multimedia
 | Category | Arch dependency             | Disabled | Source  |
 |----------+-----------------------------+----------+---------|
@@ -4303,7 +4303,7 @@ This section generates manifests for various desktop software that I'm using.
 | dev      | docker-compose       |          |
 | dev      | postgresql           |          |
 | dev      | virt-manager         |          |
-| dev      | qemu-full            |          |
+| dev      | qemu-desktop         |          |
 | dev      | dnsmasq              |          |
 | dev      | libvirt              |          |
 | dev      | git-filter-repo      |          |
@@ -4348,6 +4348,7 @@ This section generates manifests for various desktop software that I'm using.
 | dev      | ansible              |          |
 | dev      | strace               |          |
 | dev      | smbclient            |          |
+| dev      | iperf3               |          |
 ** Games
 | Category | Arch dependency |
 |----------+-----------------|

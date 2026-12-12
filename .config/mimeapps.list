@@ -9,6 +9,7 @@ image/jpg=feh.desktop
 image/jpeg=feh.desktop
 video/webm=mpv.desktop
 application/pdf=org.pwmt.zathura.desktop
+x-scheme-handler/unsloth=unsloth-studio-handler.desktop
 
 [Added Associations]
 x-scheme-handler/tg=userapp-Telegram Desktop-7PVWF1.desktop;

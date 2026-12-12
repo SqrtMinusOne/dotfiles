@@ -1,9 +1,9 @@
 arch = {
   packages = [
     "nvidia-container-toolkit",
-    "llama.cpp-vulkan",
     "nvidia-open",
     "nvidia-utils",
+    "ggml-cuda",
     "cuda",
   ],
 }

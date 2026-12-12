@@ -36,6 +36,7 @@ arch = {
     "linux",
     "lightdm-gtk-greeter",
     "lightdm",
+    "rate-mirrors",
     "iwd",
     "grub",
     "gnome-keyring",

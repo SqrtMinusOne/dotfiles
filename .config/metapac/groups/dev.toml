@@ -1,5 +1,6 @@
 arch = {
   packages = [
+    "iperf3",
     "smbclient",
     "strace",
     "ansible",
@@ -44,7 +45,7 @@ arch = {
     "git-filter-repo",
     "libvirt",
     "dnsmasq",
-    "qemu-full",
+    "qemu-desktop",
     "virt-manager",
     "postgresql",
     "docker-compose",

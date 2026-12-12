@@ -234,6 +234,7 @@ Below is the table enabling different groups on different hostnames:
 | games           |           |       | +      |         |
 | geo             |           |       | +      |         |
 | remote          |           |       | +      |         |
+| ai              |           |       | +      |         |
 
 And the code to format it as TOML:
 #+NAME: metapac-groups-format
@@ -299,6 +300,7 @@ Some necessary Arch packages:
 | gnome-keyring       |
 | grub                |
 | iwd                 |
+| rate-mirrors        |
 | lightdm             |
 | lightdm-gtk-greeter |
 | linux               |
@@ -352,10 +354,16 @@ NVIDIA drivers & AI stuff for violet
 | Category | Arch dependency          |
 |----------+--------------------------|
 | nvidia   | cuda                     |
+| nvidia   | ggml-cuda                |
 | nvidia   | nvidia-utils             |
 | nvidia   | nvidia-open              |
-| nvidia   | llama.cpp-vulkan         |
 | nvidia   | nvidia-container-toolkit |
+
+AI
+| Category | Arch dependency |
+|----------+-----------------|
+| ai       | llama-cpp       |
+| ai       | whisper-cpp     |
 
 Printer packages.
 | Category | Arch dependency |
@@ -391,6 +399,10 @@ To type stuff
 
 #+begin_src scheme :tangle .config/metapac/groups/remote.toml :noweb yes
 <<packages("remote")>>
+#+end_src
+
+#+begin_src scheme :tangle .config/metapac/groups/ai.toml :noweb yes
+<<packages("ai")>>
 #+end_src
 
 #+begin_src scheme :tangle .config/metapac/groups/system.toml :noweb yes
