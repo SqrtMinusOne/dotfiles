@@ -62,7 +62,7 @@ folder/node.  Alists can have the following keys:
 - `:children' - child nodes
 - `:machine' - list of machines on which the node is active
 - `:symlink' - a symlink to create
-- `:kind' - one of \"git\", \"mega\", or \"dummy\"
+- `:kind' - one of \"git\", \"mega\", \"rclone\", \"nextcloud\", or \"dummy\"
 - `:remote' - the remote to use for git nodes"
   (let* ((tree
           (thread-last
@@ -181,6 +181,11 @@ The return value is a list of alists with the following keys:
                        (has-to-exist . ,folder-has-to-exist)
                        (children . ,(append
                                      (cl-loop for f in extra-folders
+                                              unless (string-match-p
+                                                      (rx "/.sync_" (= 12 xdigit) ".db"
+                                                          (opt (or "-wal" "-shm" "-journal"))
+                                                          eos)
+                                                      f)
                                               collect
                                               `((path . ,f)
                                                 (exists . t)
@@ -326,6 +331,8 @@ The return value is a list of commands as defined by
 (defconst my/index--rclone-options
   `("--create-empty-src-dirs"
     "--resilient"
+    "--recover"
+    "--max-lock" "5m"
     "--metadata"
     "--filters-file"
     ,(expand-file-name "~/.config/rclone/filters-bisync")))
@@ -370,6 +377,8 @@ REMOTE is the name of the remote."
 import subprocess
 import json
 import sys
+import fcntl
+import os
 
 REMOTE = '<rclone-remote>'
 FOLDERS = json.loads('<rclone-folders-json>')
@@ -377,6 +386,25 @@ OPTIONS = json.loads('<rclone-options>')
 
 for folder, i in zip(FOLDERS, range(len(FOLDERS))):
     folder['id'] = i
+
+
+def acquire_lock():
+    path = os.path.join(
+        os.environ["XDG_RUNTIME_DIR"],
+        "rclone-nextcloud.lock"
+    )
+    lock = open(path, "a")
+
+    try:
+        fcntl.flock(
+            lock,
+            fcntl.LOCK_EX | fcntl.LOCK_NB
+        )
+    except BlockingIOError:
+        print("Synchronization already running")
+        sys.exit(0)
+
+    return lock
 
 
 def rclone_make_command(local_path, remote_path, remote, extra_args=[]):
@@ -387,6 +415,7 @@ def rclone_make_command(local_path, remote_path, remote, extra_args=[]):
         remote_path,
         *OPTIONS,
         '--check-filename',
+        '--check-access',
         f'.rclone-test-{REMOTE}',
         '--verbose',
         '--color',
@@ -447,7 +476,7 @@ def rclone_run(folder, extra_args=[]):
         print(f'--- STDERR ---')
         process_output(e.stderr)
         return {'success': False, 'stats': {}}
-    return {'success': True, 'stats': parse_rclone_stats(result.stderr)}
+    return {'success': True, 'stats': parse_rclone_stats(result.stderr) or {}}
 
 def notify(summary, body, level='normal', expire_time=5000):
     subprocess.run(['notify-send', '-u', level, '-t', str(expire_time), summary, body])
@@ -494,6 +523,8 @@ def rclone_run_all(folders, extra_args=[]):
 
     if len(msg) > 0:
         notify(f'rclone sync {REMOTE}', msg, level=level)
+
+    return 1 if error_folders else 0
 
 def rclone_list_folders():
     for folder in FOLDERS:
@@ -545,7 +576,9 @@ if __name__ == '__main__':
         if missing_ids:
             print(f'Warning: folder IDs not found: {sorted(missing_ids)}')
 
-    rclone_run_all(selected_folders, extra_args)
+    with acquire_lock():
+        sys.exit(rclone_run_all(selected_folders, extra_args))
+
 "))
     (setq script
           (thread-last script
@@ -640,6 +673,23 @@ The return value is a list of commands as defined by
     (when (y-or-n-p (format "Delete %d files" (seq-length files-to-delete)))
       (dolist (file files-to-delete)
         (delete-file file)))))
+
+(defun my/index--nextcloud-commands (tree)
+  "Get commands to sync Nextcloud with TREE.
+
+TREE is the tree narrowed to the current machine by `my/index--tree-narrow'.
+The return value is a list of commands as defined by
+`my/index--commands-display'."
+  (let ((paths (my/index--tree-get-paths tree 'nextcloud)))
+    (when (or paths (file-exists-p "~/.config/Nextcloud/nextcloud.cfg"))
+      (cl-loop for command in
+               (apply #'process-lines-handling-status
+                      (expand-file-name "~/bin/python-scripts/nextcloud_sync.py")
+                      (lambda (status)
+                        (unless (eq status 0)
+                          (user-error "%s" (string-trim (buffer-string)))))
+                      "plan" "--root" my/index-root paths)
+               collect (list command "Nextcloud sync" 5)))))
 
 (defun my/index--git-commands (tree)
   "Get commands to clone the yet uncloned git repos in TREE.
@@ -823,12 +873,14 @@ is still valid. Otherwise, it re-parses the index file."
     (let* ((tree (my/index--tree-narrow full-tree))
            ;; (mega-commands (my/index--mega-commands full-tree tree))
            (rclone-commands (my/index--rclone-commands tree))
+           (nextcloud-commands (my/index--nextcloud-commands tree))
            (mapping (my/index--filesystem-tree-mapping full-tree tree))
            (folder-commands (my/index--filesystem-commands mapping))
            (git-commands (my/index--git-commands tree))
            (waka-commands (my/index--wakatime-commands tree))
            (symlink-commands (my/index-get-symlink-commands tree)))
-      (my/index--commands-display (append rclone-commands folder-commands git-commands
+      (my/index--commands-display (append rclone-commands nextcloud-commands
+                                          folder-commands git-commands
                                           waka-commands symlink-commands)))))
 
 (defun my/index--nav-extend (name path &optional project)

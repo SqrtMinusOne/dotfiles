@@ -2924,7 +2924,10 @@ TODO Write something, maybe? "))))
                             (concat org-directory "/contacts.org")))
   ;; (add-to-list 'org-contacts-completion-enabled-mode-list
   ;;              'notmuch-message-mode)
-  )
+
+  ;; I don't want the completion anymore
+  (remove-hook 'message-mode-hook
+               #'org-contacts-email-setup-completion-at-point))
 
 (use-package org-drill
   :straight t

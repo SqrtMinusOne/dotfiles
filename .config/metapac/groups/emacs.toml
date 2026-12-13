@@ -4,6 +4,7 @@ arch = {
     "the_silver_searcher",
     "ripgrep",
     "hledger",
+    "python-pyqt6",
     "rclone",
     "gnu-free-fonts",
     "ttf-unifont",
