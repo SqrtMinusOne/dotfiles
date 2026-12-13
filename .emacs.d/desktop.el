@@ -460,7 +460,11 @@ _c_: Chromium
   (setenv "DBUS_SESSION_BUS_ADDRESS" "unix:path=/run/user/1000/bus")
   (my/exwm-run-systemd)
   (when (my/is-arch)
-    (my/run-in-background "set_layout")))
+    (my/run-in-background "set_layout"))
+
+  (unless (server-running-p)
+    (server-start)))
+
 (defun my/exwm-update-class ()
   (exwm-workspace-rename-buffer (format "EXWM :: %s" exwm-class-name)))
 
@@ -493,7 +497,7 @@ _c_: Chromium
   (setq mouse-autoselect-window t)
   (setq focus-follows-mouse t)
 
-
+  
   (setq exwm-input-prefix-keys
         `(?\C-x
           ?\C-w
@@ -501,7 +505,7 @@ _c_: Chromium
           ?\M-u))
   (defmacro my/app-command (command)
     `(lambda () (interactive) (my/run-in-background ,command)))
-
+  
   (general-define-key
    :keymaps '(exwm-mode-map)
    "C-q" #'exwm-input-send-next-key
@@ -511,52 +515,52 @@ _c_: Chromium
    "M-x" #'execute-extended-command
    "M-SPC" (general-key "SPC"))
   (setopt exwm-input-simulation-keys `(
-                                       ;; (,(kbd "M-w") . ,(kbd "C-w"))
-                                       (,(kbd "M-c") . ,(kbd "C-c"))))
+                                     ;; (,(kbd "M-w") . ,(kbd "C-w"))
+                                     (,(kbd "M-c") . ,(kbd "C-c"))))
   (setq exwm-input-global-keys
         `(
           ;; Reset to line-mode
           (,(kbd "s-R") . exwm-reset)
-
+  
           ;; Switch windows
           (,(kbd "s-<left>") . (lambda () (interactive) (my/exwm-windmove 'left)))
           (,(kbd "s-<right>") . (lambda () (interactive) (my/exwm-windmove 'right)))
           (,(kbd "s-<up>") . (lambda () (interactive) (my/exwm-windmove 'up)))
           (,(kbd "s-<down>") . (lambda () (interactive) (my/exwm-windmove 'down)))
-
+  
           (,(kbd "s-h"). (lambda () (interactive) (my/exwm-windmove 'left)))
           (,(kbd "s-l") . (lambda () (interactive) (my/exwm-windmove 'right)))
           (,(kbd "s-k") . (lambda () (interactive) (my/exwm-windmove 'up)))
           (,(kbd "s-j") . (lambda () (interactive) (my/exwm-windmove 'down)))
-
+  
           ;; Moving windows
           (,(kbd "s-H") . (lambda () (interactive) (my/exwm-move-window 'left)))
           (,(kbd "s-L") . (lambda () (interactive) (my/exwm-move-window 'right)))
           (,(kbd "s-K") . (lambda () (interactive) (my/exwm-move-window 'up)))
           (,(kbd "s-J") . (lambda () (interactive) (my/exwm-move-window 'down)))
-
+  
           ;; Fullscreen
           (,(kbd "s-f") . exwm-layout-toggle-fullscreen)
           (,(kbd "s-F") . exwm-floating-toggle-floating)
-
+  
           ;; Quit
           (,(kbd "s-Q") . my/exwm-quit)
-
+  
           ;; Split windows
           (,(kbd "s-s") . evil-window-vsplit)
           (,(kbd "s-v") . evil-window-hsplit)
-
+  
           ;; Switch perspectives
           (,(kbd "s-,") . persp-prev)
           (,(kbd "s-.") . persp-next)
-
+  
           ;; Switch buffers
           (,(kbd "s-e") . persp-switch-to-buffer*)
           ;; (,(kbd "s-E") . my/persp-ivy-switch-buffer-other-window)
-
+  
           ;; Resize windows
           (,(kbd "s-r") . my/exwm-resize-hydra/body)
-
+  
           ;; Apps & stuff
           (,(kbd "s-p") . app-launcher-run-app)
           (,(kbd "s-P") . async-shell-command)
@@ -564,27 +568,27 @@ _c_: Chromium
           (,(kbd "s--") . password-store-completion)
           (,(kbd "s-=") . emoji-insert)
           (,(kbd "s-i") . ,(my/app-command "copyq menu"))
-
+  
           ;; Basic controls
           (,(kbd "<XF86AudioRaiseVolume>") . ,(my/app-command "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+"))
           (,(kbd "<XF86AudioLowerVolume>") . ,(my/app-command "wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%-"))
           (,(kbd "<XF86MonBrightnessUp>") . ,(my/app-command "light -A 5"))
           (,(kbd "<XF86MonBrightnessDown>") . ,(my/app-command "light -U 5"))
           (,(kbd "<XF86AudioMute>") . ,(my/app-command "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))
-
+  
           (,(kbd "<XF86AudioPlay>") . ,(my/app-command "mpc toggle"))
           (,(kbd "<XF86AudioPause>") . ,(my/app-command "mpc pause"))
           (,(kbd "<print>") . ,(my/app-command "bash /home/pavel/bin/scripts/screenshot"))
-
+  
           ;; Input method
           (,(kbd "M-\\") . my/toggle-input-method)
-
+  
           ;; Switch workspace
           (,(kbd "s-q") . my/exwm-switch-to-other-monitor)
           (,(kbd "s-w") . exwm-workspace-switch)
           (,(kbd "s-W") . exwm-workspace-move-window)
           (,(kbd "s-<tab>") . my/exwm-workspace-switch-monitor)
-
+  
           ;; Perspectives
           (,(kbd "s-{") . perspective-exwm-cycle-all-buffers-backward)
           (,(kbd "s-}") . perspective-exwm-cycle-all-buffers-forward)
@@ -592,7 +596,7 @@ _c_: Chromium
           (,(kbd "s-]") . perspective-exwm-cycle-exwm-buffers-forward)
           (,(kbd "s-`") . perspective-exwm-switch-perspective)
           (,(kbd "s-o") . ,(my/app-command "rofi -show window"))
-
+  
           ;; 's-N': Switch to certain workspace with Super (Win) plus a number key (0 - 9)
           ,@(mapcar (lambda (i)
                       `(,(kbd (format "s-%d" i)) .
@@ -602,7 +606,7 @@ _c_: Chromium
                                     (y-or-n-p (format "Create workspace %d" ,i)))
                             (exwm-workspace-switch-create ,i) ))))
                     (number-sequence 0 9))))
-
+  
   (defun exwm-input--fake-last-command ()
     "Fool some packages into thinking there is a change in the buffer."
     (setq last-command #'exwm-input--noop)

@@ -1131,7 +1131,11 @@ And the EXWM config itself.
   (setenv "DBUS_SESSION_BUS_ADDRESS" "unix:path=/run/user/1000/bus")
   (my/exwm-run-systemd)
   (when (my/is-arch)
-    (my/run-in-background "set_layout")))
+    (my/run-in-background "set_layout"))
+
+  (unless (server-running-p)
+    (server-start)))
+
 (defun my/exwm-update-class ()
   (exwm-workspace-rename-buffer (format "EXWM :: %s" exwm-class-name)))
 
@@ -4295,60 +4299,61 @@ This section generates manifests for various desktop software that I'm using.
 | latex    | ttf-ms-fonts             |          |
 | latex    | ttf-dejavu               |          |
 ** Dev
-| Category | Arch dependency      | Disabled |
-|----------+----------------------+----------|
-| dev      | micromamba-bin       |          |
-| dev      | pandoc-cli           |          |
-| dev      | docker               |          |
-| dev      | docker-compose       |          |
-| dev      | postgresql           |          |
-| dev      | virt-manager         |          |
-| dev      | qemu-desktop         |          |
-| dev      | dnsmasq              |          |
-| dev      | libvirt              |          |
-| dev      | git-filter-repo      |          |
-| dev      | nodejs               |          |
-| dev      | jdk21-openjdk        |          |
-| dev      | jdk17-openjdk        |          |
-| dev      | go                   |          |
-| dev      | gopls                |          |
-| dev      | pkgconf              |          |
-| dev      | gcc                  |          |
-| dev      | cmake                |          |
-| dev      | lua                  |          |
-| dev      | libfaketime          |          |
-| dev      | hugo                 |          |
-| dev      | make                 |          |
-| dev      | git-lfs              |          |
-| dev      | gource               |          |
-| dev      | php                  |          |
-| dev      | python               |          |
-| dev      | python-pip           |          |
-| dev      | python-virtualenv    |          |
-| dev      | python-build         |          |
-| dev      | socat                |          |
-| dev      | wireshark-qt         |          |
-| dev      | git                  |          |
-| dev      | rust                 |          |
-| dev      | dbeaver              |          |
-| dev      | uv                   |          |
-| dev      | libaio               |          |
-| dev      | nvm                  |          |
-| dev      | fish-nvm             |          |
-| dev      | claude-code          |          |
-| dev      | speedtest-cli        |          |
-| dev      | winetricks           |          |
-| dev      | cloudflare-speed-cli |          |
-| dev      | openvpn              |          |
-| dev      | bubblewrap           |          |
-| dev      | socat                |          |
-| dev      | traceroute           |          |
-| dev      | docker-buildx        |          |
-| dev      | duckdb               |          |
-| dev      | ansible              |          |
-| dev      | strace               |          |
-| dev      | smbclient            |          |
-| dev      | iperf3               |          |
+| Category | Arch dependency        | Disabled |
+|----------+------------------------+----------|
+| dev      | micromamba-bin         |          |
+| dev      | pandoc-cli             |          |
+| dev      | docker                 |          |
+| dev      | docker-compose         |          |
+| dev      | postgresql             |          |
+| dev      | virt-manager           |          |
+| dev      | qemu-desktop           |          |
+| dev      | dnsmasq                |          |
+| dev      | libvirt                |          |
+| dev      | git-filter-repo        |          |
+| dev      | nodejs                 |          |
+| dev      | jdk21-openjdk          |          |
+| dev      | jdk17-openjdk          |          |
+| dev      | go                     |          |
+| dev      | gopls                  |          |
+| dev      | pkgconf                |          |
+| dev      | gcc                    |          |
+| dev      | cmake                  |          |
+| dev      | lua                    |          |
+| dev      | libfaketime            |          |
+| dev      | hugo                   |          |
+| dev      | make                   |          |
+| dev      | git-lfs                |          |
+| dev      | gource                 |          |
+| dev      | php                    |          |
+| dev      | python                 |          |
+| dev      | python-pip             |          |
+| dev      | python-virtualenv      |          |
+| dev      | python-build           |          |
+| dev      | socat                  |          |
+| dev      | wireshark-qt           |          |
+| dev      | git                    |          |
+| dev      | rust                   |          |
+| dev      | dbeaver                |          |
+| dev      | uv                     |          |
+| dev      | libaio                 |          |
+| dev      | nvm                    |          |
+| dev      | fish-nvm               |          |
+| dev      | claude-code            |          |
+| dev      | speedtest-cli          |          |
+| dev      | winetricks             |          |
+| dev      | cloudflare-speed-cli   |          |
+| dev      | openvpn                |          |
+| dev      | bubblewrap             |          |
+| dev      | socat                  |          |
+| dev      | traceroute             |          |
+| dev      | docker-buildx          |          |
+| dev      | duckdb                 |          |
+| dev      | ansible                |          |
+| dev      | strace                 |          |
+| dev      | smbclient              |          |
+| dev      | iperf3                 |          |
+| dev      | python-huggingface-hub |          |
 ** Games
 | Category | Arch dependency |
 |----------+-----------------|

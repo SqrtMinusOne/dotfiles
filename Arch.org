@@ -765,3 +765,9 @@ Don't forget to run:
 mkdir -p ~/.sandbox/max
 update-desktop-database ~/.local/share/applications
 #+end_src
+* Notes on cleaning
+To clean disk space:
+1. Run =ncdu= at =/=
+2. =hf cache prune=
+3. =uv cache prune=
+4. =paru -Scc=, =paru -Scd= sometimes (it cleans the checkouts D:)
