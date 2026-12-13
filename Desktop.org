@@ -4572,17 +4572,6 @@ ExecStart=/usr/bin/vnstatd
 [Install]
 WantedBy=wm-session.target
 #+end_src
-** flameshot
-#+begin_src conf :tangle .config/systemd/user/flameshot.service
-[Unit]
-Description=Flameshot
-
-[Service]
-ExecStart=/usr/bin/flameshot
-
-[Install]
-WantedBy=wm-session.target
-#+end_src
 ** blueman
 =blueman= is a GUI bluetooth manager.
 
@@ -4646,9 +4635,25 @@ Restart=on-failure
 [Install]
 WantedBy=wm-session.target
 #+end_src
-** Prevent nextcloud from restarting
-Don't know what it does.
+** Nextcloud
 
+#+begin_src conf :tangle .config/systemd/user/nextcloud.service
+[Unit]
+Description=nextcloud
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nextcloud --background
+ExecStop=/usr/bin/nextcloud --quit
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=wm-session.target
+#+end_src
+
+Also disable the built-in =dbus= thing.
 #+begin_src conf-unix :tangle .local/share/dbus-1/services/com.nextcloudgmbh.Nextcloud.service :comments no
 [D-BUS Service]
 Name=com.nextcloudgmbh.Nextcloud

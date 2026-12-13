@@ -1,0 +1,13 @@
+[Unit]
+Description=nextcloud
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nextcloud --background
+ExecStop=/usr/bin/nextcloud --quit
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=wm-session.target
