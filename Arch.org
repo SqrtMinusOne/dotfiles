@@ -206,6 +206,12 @@ ProcessSizeMax=0
 systemctl --user enable --now gnome-keyring-daemon.service gnome-keyring-daemon.socket
 #+end_src
 
+Configure =IgnorePkg= in =/etc/pacman.conf=
+#+begin_src conf
+[options]
+IgnorePkg = tdlib
+#+end_src
+
 * Metapac configuration
 [[https://github.com/ripytide/metapac][metapac]] is a declarative wrapper around different package managers, including [[https://wiki.archlinux.org/title/Pacman][pacman]] and [[https://github.com/Morganamilo/paru][paru]]. This means the required packages can be listed in configuration files and checked into version control.
 
@@ -360,10 +366,11 @@ NVIDIA drivers & AI stuff for violet
 | nvidia   | nvidia-container-toolkit |
 
 AI
-| Category | Arch dependency |
-|----------+-----------------|
-| ai       | llama-cpp       |
-| ai       | whisper-cpp     |
+| Category | Arch dependency     |
+|----------+---------------------|
+| ai       | llama-cpp           |
+| ai       | whisper-cpp         |
+| ai       | unsloth-desktop-bin |
 
 Printer packages.
 | Category | Arch dependency |

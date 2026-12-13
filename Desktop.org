@@ -4265,6 +4265,7 @@ This section generates manifests for various desktop software that I'm using.
 | office   | gnumeric                    |          |         |
 | office   | playonlinux                 |          |         |
 | office   | max-bin                     |          |         |
+| office   | nextcloud-client            |          |         |
 ** Geo
 | Category | Arch dependency        | Source  | Disabled |
 |----------+------------------------+---------+----------|
@@ -4645,8 +4646,14 @@ Restart=on-failure
 [Install]
 WantedBy=wm-session.target
 #+end_src
+** Prevent nextcloud from restarting
+Don't know what it does.
 
-
+#+begin_src conf-unix :tangle .local/share/dbus-1/services/com.nextcloudgmbh.Nextcloud.service :comments no
+[D-BUS Service]
+Name=com.nextcloudgmbh.Nextcloud
+Exec=/bin/false
+#+end_src
 * Arch settings
 Other desktop programs I use are listed below.
 
