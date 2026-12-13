@@ -1,0 +1,16 @@
+[Unit]
+Description=Sync my org-mode repo
+Requires=ssh-agent.socket
+After=ssh-agent.socket
+
+[Service]
+Type=oneshot
+
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin"
+Environment="SSH_AUTH_SOCK=%t/ssh-agent.socket"
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
+
+ExecCondition=/usr/bin/ssh-add -l
+ExecStart=%h/bin/scripts/autocommit "%h/30-39 Life/32 org-mode"
+
+TimeoutStartSec=120

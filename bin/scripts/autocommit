@@ -1,68 +1,151 @@
 #!/usr/bin/env bash
-# [[file:../../Console.org::*=autocommit=][=autocommit=:1]]
-TIMEOUT_MIN=${TIMEOUT_MIN:-60}
+# [[file:../../Console.org::*=autocommit= (version 2)][=autocommit= (version 2):1]]
+set -euo pipefail
 
 export DISPLAY=:0
-cd "$1"
+export GIT_TERMINAL_PROMPT=0
 
-TIMESTAMP=$(date +%s)
-LAST_COMMIT_TIMESTAMP=$(git log -1 --format="%at" | xargs -I{} date -d @{} +%s)
-RECENTLY_CHANGED_NUM=$(find . -not -path '*/\.*' -mmin -$TIMEOUT_MIN | wc -l)
-CHANGED_NUM=$(git status --porcelain | wc -l)
-COMMITED="No"
-PUSHED="No"
-FETCHED="No"
-MERGED="No"
+repo="${1:-.}"
 
-notify () {
-    if command -v notify-send; then
-        notify-send -u ${LEVEL:-normal} "$1" "$2"
-    else
-        echo "$1" "$2"
+notify() {
+    notify-send \
+        --app-name="Git auto-sync" \
+        "Git sync: $repo" "$*" || true
+}
+
+die() {
+    printf 'ERROR: %s: %s\n' "$repo" "$*" >&2
+    notify-send \
+        --app-name="Git auto-sync" \
+        --urgency=critical \
+        "Git sync: $repo" "$*" || true
+    exit 1
+}
+
+# Resolve the repository root.
+repo_root=$(git -C "$repo" rev-parse --show-toplevel) \
+    || die "Not a Git repository"
+
+repo="$repo_root"
+cd "$repo"
+git_dir=$(git rev-parse --absolute-git-dir)
+
+# Prevent concurrent executions.
+exec 9>"$git_dir/auto-sync.lock"
+flock -n 9 || exit 0
+
+check_emacs() {
+    # Escape the path for use in Emacs Lisp.
+    local path="${repo//\\/\\\\}"
+    path="${path//\"/\\\"}"
+
+    local result
+    result=$(timeout 15s emacsclient --alternate-editor=false --eval "
+        (catch 'modified
+          (dolist (buf (buffer-list))
+            (with-current-buffer buf
+              (when (and buffer-file-name
+                         (buffer-modified-p)
+                         (not (file-remote-p buffer-file-name))
+                         (file-in-directory-p buffer-file-name \"$path\"))
+                (throw 'modified t))))
+          nil)
+    ") || die "Cannot query Emacs"
+
+    case "$result" in
+        t) exit 0 ;;
+        nil) ;;
+        *) die "Unexpected response from Emacs: $result" ;;
+    esac
+}
+
+check_git_state() {
+    local state
+
+    for state in MERGE_HEAD MERGE_AUTOSTASH CHERRY_PICK_HEAD \
+                 REVERT_HEAD rebase-merge rebase-apply sequencer; do
+        if [[ -e "$git_dir/$state" ]]; then
+            die "Unfinished Git operation: $state"
+        fi
+    done
+
+    local unmerged
+    unmerged=$(git ls-files -u) || die "Cannot inspect index"
+
+    if [[ -n "$unmerged" ]]; then
+        die "Unresolved merge conflicts"
     fi
 }
 
-if [[ $(git ls-files -u | wc -l) -gt 0 ]]; then
-    LEVEL=critical notify "Autocommit $(pwd)" "Merge conflict!"
+check_emacs
+check_git_state
+
+# Do not operate on a detached HEAD.
+git symbolic-ref --quiet HEAD >/dev/null \
+    || die "Detached HEAD"
+
+# Check for previous autostash failures.
+[[ ! -e "$git_dir/auto-sync-blocked" ]] \
+    || die "Previous autostash requires manual recovery"
+
+pulled=no
+pushed=no
+
+# Record the repository state before pulling.
+head_before=$(git rev-parse HEAD) || die "Cannot determine HEAD"
+stash_before=$(git rev-parse -q --verify refs/stash || true)
+
+# Pull remote changes.
+pull_status=0
+git pull --no-rebase --ff --autostash --no-edit \
+    || pull_status=$?
+
+stash_after=$(git rev-parse -q --verify refs/stash || true)
+
+# Detect autostash application failures.
+if [[ "$stash_before" != "$stash_after" ]]; then
+    touch "$git_dir/auto-sync-blocked"
+    die "Autostash requires recovery. Check git status and git stash list"
 fi
 
-if [[ ($RECENTLY_CHANGED_NUM -eq 0 || $2 = "-F") && $CHANGED_NUM -gt 0 ]]; then
-    read -r -d '' MESSAGE << EOM
-Autocommit $(date -Iminutes)
+check_git_state
 
-Hostname: $(hostname)
-EOM
-    git add -A
-    git commit -m "$MESSAGE"
-    COMMITED="Yes"
+[[ "$pull_status" -eq 0 ]] || die "Pull failed"
+
+head_after=$(git rev-parse HEAD) || die "Cannot determine HEAD"
+
+if [[ "$head_before" != "$head_after" ]]; then
+    pulled=yes
 fi
 
-NEED_TO_PUSH=$(git log origin/master..HEAD | wc -l)
+# Check again in case editing started during the pull.
+check_emacs
 
-git fetch && FETCHED="Yes" || FETCHED="No"
-if [[ $RECENTLY_CHANGED_NUM -gt 0 && $2 != '-F' ]]; then
-    MERGED="Waiting"
+# Stage and commit local changes.
+git add -A || die "Staging failed"
+
+if ! git diff --cached --quiet; then
+    git commit -m "Autocommit $(date -Iminutes)" \
+        -m "Hostname: $(hostname)" \
+        || die "Commit failed"
 fi
 
-if [[ ($RECENTLY_CHANGED_NUM -eq 0 || $2 = "-F") && $FETCHED = "Yes" ]]; then
-    MERGE_OUT=$(git merge origin/master) && MERGED="Yes" || MERGED="No"
+# Push and detect whether any remote refs were updated.
+push_output=$(git push --porcelain) || die "Push failed"
+
+printf '%s\n' "$push_output"
+
+if printf '%s\n' "$push_output" | awk -F '\t' '
+    $1 == " " || $1 == "+" || $1 == "*" || $1 == "-" {
+        changed = 1
+    }
+    END { exit !changed }
+'; then
+    pushed=yes
 fi
 
-if [[ $NEED_TO_PUSH -gt 0 && ($MERGED = "Yes" || $MERGED = "Waiting") ]]; then
-    git push origin && PUSHED="Yes" || PUSHED="No"
+# Notify only if something changed.
+if [[ "$pushed" == yes || "$pulled" == yes ]]; then
+    notify "Pushed: $pushed, Pulled: $pulled"
 fi
-
-if [[ $PUSHED = "Yes" || $COMMITED = "Yes" || ($MERGED = "Yes" &&  $MERGE_OUT != "Already up to date.")]]; then
-    read -r -d '' NOTIFICATION << EOM
-Commited: $COMMITED
-Fetched: $FETCHED
-Merged: $MERGED
-Pushed: $PUSHED
-EOM
-    notify "Autocommit $(pwd)" "$NOTIFICATION"
-fi
-
-if [[ $(git ls-files -u | wc -l) -gt 0 ]]; then
-    LEVEL=critical notify "Autocommit $(pwd)" "Merge conflict!"
-fi
-# =autocommit=:1 ends here
+# =autocommit= (version 2):1 ends here

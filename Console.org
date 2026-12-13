@@ -1021,139 +1021,6 @@ The ignore file:
 
 By default, ripgrep doesn't read any configs, so it is necessary to set the =RIPGREP_CONFIG_PATH= variable in the [[*Environment][.profile.]]
 * Misc scripts
-** =nt= - exec command with a finished notification
-Usage:
-
-#+begin_example
-nt <command>
-#+end_example
-
-#+begin_src sh :tangle bin/scripts/nt
-command="$@"
-if [ ! -z "$command" ]; then
-    start_time="$(date -u +%s)"
-    $command
-    end_time="$(date -u +%s)"
-    elapsed="$(($end_time-$start_time))"
-    notify-send "Terminal" "Command\n$command\nexecuted in $elapsed seconds"
-else
-    notify-send "Terminal" "Command execution complete"
-fi
-#+end_src
-** =autocommit=
-A script to perform automatic commits in a repository. I use it to sync my org directory and password store. I guess it's not how git is intended to be used, but it works for me.
-
-Usage:
-#+begin_example
-autocommit <repository> [-F]
-#+end_example
-
-Environment:
-| Variable      | Description     | Default value |
-|---------------+-----------------+---------------|
-| =TIMEOUT_MIN= | Default timeout | 60            |
-
-Here's roughly what the script is doing:
-- If there is a merge conflict, notify
-- If there were changed files in the last =TIMEOUT_MIN= minutes, commit
-- Fetch
-- If there were changes in the last =TTMEOUT_MIN=, merge (usually the merge is just fast-forward)
-- If the fetch was successful & the merge was either successful or delayed because of changes in the last =TIMEOUT_MIN=, push
-- Send a notification about the events above
-- Send a separate notification if there is a merge conflict
-
-#+begin_src bash :tangle bin/scripts/autocommit
-TIMEOUT_MIN=${TIMEOUT_MIN:-60}
-
-export DISPLAY=:0
-cd "$1"
-
-TIMESTAMP=$(date +%s)
-LAST_COMMIT_TIMESTAMP=$(git log -1 --format="%at" | xargs -I{} date -d @{} +%s)
-RECENTLY_CHANGED_NUM=$(find . -not -path '*/\.*' -mmin -$TIMEOUT_MIN | wc -l)
-CHANGED_NUM=$(git status --porcelain | wc -l)
-COMMITED="No"
-PUSHED="No"
-FETCHED="No"
-MERGED="No"
-
-notify () {
-    if command -v notify-send; then
-        notify-send -u ${LEVEL:-normal} "$1" "$2"
-    else
-        echo "$1" "$2"
-    fi
-}
-
-if [[ $(git ls-files -u | wc -l) -gt 0 ]]; then
-    LEVEL=critical notify "Autocommit $(pwd)" "Merge conflict!"
-fi
-
-if [[ ($RECENTLY_CHANGED_NUM -eq 0 || $2 = "-F") && $CHANGED_NUM -gt 0 ]]; then
-    read -r -d '' MESSAGE << EOM
-Autocommit $(date -Iminutes)
-
-Hostname: $(hostname)
-EOM
-    git add -A
-    git commit -m "$MESSAGE"
-    COMMITED="Yes"
-fi
-
-NEED_TO_PUSH=$(git log origin/master..HEAD | wc -l)
-
-git fetch && FETCHED="Yes" || FETCHED="No"
-if [[ $RECENTLY_CHANGED_NUM -gt 0 && $2 != '-F' ]]; then
-    MERGED="Waiting"
-fi
-
-if [[ ($RECENTLY_CHANGED_NUM -eq 0 || $2 = "-F") && $FETCHED = "Yes" ]]; then
-    MERGE_OUT=$(git merge origin/master) && MERGED="Yes" || MERGED="No"
-fi
-
-if [[ $NEED_TO_PUSH -gt 0 && ($MERGED = "Yes" || $MERGED = "Waiting") ]]; then
-    git push origin && PUSHED="Yes" || PUSHED="No"
-fi
-
-if [[ $PUSHED = "Yes" || $COMMITED = "Yes" || ($MERGED = "Yes" &&  $MERGE_OUT != "Already up to date.")]]; then
-    read -r -d '' NOTIFICATION << EOM
-Commited: $COMMITED
-Fetched: $FETCHED
-Merged: $MERGED
-Pushed: $PUSHED
-EOM
-    notify "Autocommit $(pwd)" "$NOTIFICATION"
-fi
-
-if [[ $(git ls-files -u | wc -l) -gt 0 ]]; then
-    LEVEL=critical notify "Autocommit $(pwd)" "Merge conflict!"
-fi
-#+end_src
-
-=mcron= job:
-#+begin_src scheme :tangle .config/cron/autocommit.guile
-(job "0 * * * *" "autocommit /home/pavel/30-39\\ Life/32\\ org-mode/")
-(job "0,15,30,45 * * * *" "autocommit ~/.password-store")
-#+end_src
-
-Systemd timers:
-#+begin_src conf :tangle .config/systemd/user/autocommit-org-mode.service
-[Unit]
-Description=Autocommit org-mode
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/bash /home/pavel/bin/scripts/autocommit "/home/pavel/30-39 Life/32 org-mode"
-#+end_src
-
-#+begin_src conf :tangle .config/systemd/user/autocommit-password-store.service
-[Unit]
-Description=Autocommit .password-store
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/bash /home/pavel/bin/scripts/autocommit "/home/pavel/.password-store"
-#+end_src
 ** =process-cue=
 #+begin_src sh :tangle bin/scripts/process-cue
 FLAC_NAME="${1%.cue}.flac"
@@ -1169,6 +1036,228 @@ cuetag.sh "$1" split-*.flac
 mkdir -p "$FOLDER"
 mv split-*.flac "$FOLDER"
 #+end_src
+** =autocommit= (version 2)
+This script:
+- checks if the current Emacs has any unsaved buffers in the repo
+- if not:
+  - pull the repo
+  - commit any unsaved changes
+  - pushes them
+
+#+begin_src bash :tangle bin/scripts/autocommit
+set -euo pipefail
+
+export DISPLAY=:0
+export GIT_TERMINAL_PROMPT=0
+
+repo="${1:-.}"
+
+notify() {
+    notify-send \
+        --app-name="Git auto-sync" \
+        "Git sync: $repo" "$*" || true
+}
+
+die() {
+    printf 'ERROR: %s: %s\n' "$repo" "$*" >&2
+    notify-send \
+        --app-name="Git auto-sync" \
+        --urgency=critical \
+        "Git sync: $repo" "$*" || true
+    exit 1
+}
+
+# Resolve the repository root.
+repo_root=$(git -C "$repo" rev-parse --show-toplevel) \
+    || die "Not a Git repository"
+
+repo="$repo_root"
+cd "$repo"
+git_dir=$(git rev-parse --absolute-git-dir)
+
+# Prevent concurrent executions.
+exec 9>"$git_dir/auto-sync.lock"
+flock -n 9 || exit 0
+
+check_emacs() {
+    # Escape the path for use in Emacs Lisp.
+    local path="${repo//\\/\\\\}"
+    path="${path//\"/\\\"}"
+
+    local result
+    result=$(timeout 15s emacsclient --alternate-editor=false --eval "
+        (catch 'modified
+          (dolist (buf (buffer-list))
+            (with-current-buffer buf
+              (when (and buffer-file-name
+                         (buffer-modified-p)
+                         (not (file-remote-p buffer-file-name))
+                         (file-in-directory-p buffer-file-name \"$path\"))
+                (throw 'modified t))))
+          nil)
+    ") || die "Cannot query Emacs"
+
+    case "$result" in
+        t) exit 0 ;;
+        nil) ;;
+        ,*) die "Unexpected response from Emacs: $result" ;;
+    esac
+}
+
+check_git_state() {
+    local state
+
+    for state in MERGE_HEAD MERGE_AUTOSTASH CHERRY_PICK_HEAD \
+                 REVERT_HEAD rebase-merge rebase-apply sequencer; do
+        if [[ -e "$git_dir/$state" ]]; then
+            die "Unfinished Git operation: $state"
+        fi
+    done
+
+    local unmerged
+    unmerged=$(git ls-files -u) || die "Cannot inspect index"
+
+    if [[ -n "$unmerged" ]]; then
+        die "Unresolved merge conflicts"
+    fi
+}
+
+check_emacs
+check_git_state
+
+# Do not operate on a detached HEAD.
+git symbolic-ref --quiet HEAD >/dev/null \
+    || die "Detached HEAD"
+
+# Check for previous autostash failures.
+[[ ! -e "$git_dir/auto-sync-blocked" ]] \
+    || die "Previous autostash requires manual recovery"
+
+pulled=no
+pushed=no
+
+# Record the repository state before pulling.
+head_before=$(git rev-parse HEAD) || die "Cannot determine HEAD"
+stash_before=$(git rev-parse -q --verify refs/stash || true)
+
+# Pull remote changes.
+pull_status=0
+git pull --no-rebase --ff --autostash --no-edit \
+    || pull_status=$?
+
+stash_after=$(git rev-parse -q --verify refs/stash || true)
+
+# Detect autostash application failures.
+if [[ "$stash_before" != "$stash_after" ]]; then
+    touch "$git_dir/auto-sync-blocked"
+    die "Autostash requires recovery. Check git status and git stash list"
+fi
+
+check_git_state
+
+[[ "$pull_status" -eq 0 ]] || die "Pull failed"
+
+head_after=$(git rev-parse HEAD) || die "Cannot determine HEAD"
+
+if [[ "$head_before" != "$head_after" ]]; then
+    pulled=yes
+fi
+
+# Check again in case editing started during the pull.
+check_emacs
+
+# Stage and commit local changes.
+git add -A || die "Staging failed"
+
+if ! git diff --cached --quiet; then
+    git commit -m "Autocommit $(date -Iminutes)" \
+        -m "Hostname: $(hostname)" \
+        || die "Commit failed"
+fi
+
+# Push and detect whether any remote refs were updated.
+push_output=$(git push --porcelain) || die "Push failed"
+
+printf '%s\n' "$push_output"
+
+if printf '%s\n' "$push_output" | awk -F '\t' '
+    $1 == " " || $1 == "+" || $1 == "*" || $1 == "-" {
+        changed = 1
+    }
+    END { exit !changed }
+'; then
+    pushed=yes
+fi
+
+# Notify only if something changed.
+if [[ "$pushed" == yes || "$pulled" == yes ]]; then
+    notify "Pushed: $pushed, Pulled: $pulled"
+fi
+#+end_src
+
+systemd services and times for my repos:
+#+begin_src conf-unix :tangle .config/systemd/user/sync-org-mode.service
+[Unit]
+Description=Sync my org-mode repo
+Requires=ssh-agent.socket
+After=ssh-agent.socket
+
+[Service]
+Type=oneshot
+
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin"
+Environment="SSH_AUTH_SOCK=%t/ssh-agent.socket"
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
+
+ExecCondition=/usr/bin/ssh-add -l
+ExecStart=%h/bin/scripts/autocommit "%h/30-39 Life/32 org-mode"
+
+TimeoutStartSec=120
+#+end_src
+
+#+begin_src conf-unix :tangle .config/systemd/user/sync-org-mode.timer
+[Unit]
+Description=Run org mode sync script every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+#+end_src
+
+#+begin_src conf-unix :tangle .config/systemd/user/sync-password-store.service
+[Unit]
+Description=Sync my password-store repo
+Requires=ssh-agent.socket
+After=ssh-agent.socket
+
+[Service]
+Type=oneshot
+
+Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin"
+Environment="SSH_AUTH_SOCK=%t/ssh-agent.socket"
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
+
+ExecCondition=/usr/bin/ssh-add -l
+ExecStart=%h/bin/scripts/autocommit "%h/.password-store"
+
+TimeoutStartSec=120
+#+end_src
+
+#+begin_src conf-unix :tangle .config/systemd/user/sync-password-store.timer
+[Unit]
+Description=Run password-store sync script every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+#+end_src
+
 * Arch settings
 #+NAME: packages
 #+begin_src emacs-lisp :tangle no
