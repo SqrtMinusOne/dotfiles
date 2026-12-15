@@ -122,4 +122,107 @@ saving.  Keep the original name characters, UUIDs and record timestamps."
 
 (setq ebdb-message-all-addresses t)
 
+(defun my/ebdb-merge-marked-records ()
+  "Merge two marked person records, keeping the record at point."
+  (interactive)
+  (let* ((records (ebdb-do-records))
+         (keep (ebdb-current-record))
+         (drop (car (remq keep records))))
+    (unless (and (= (length records) 2) (memq keep records))
+      (user-error "Mark two records and put point on the one to keep"))
+    (unless (and (ebdb-record-person-p keep)
+                 (ebdb-record-person-p drop))
+      (user-error "Only person records are supported"))
+    (when (or (slot-value drop 'organizations)
+              (slot-value drop 'relations)
+              (gethash (ebdb-record-uuid drop) ebdb-relation-hashtable)
+              (equal (ebdb-record-uuid drop) ebdb-record-self))
+      (user-error "Source has roles, relations or is your self record"))
+    (dolist (db (append (ebdb-record-databases keep)
+                        (ebdb-record-databases drop)))
+      (ebdb-db-editable db))
+    ;; Build the merge plan before touching either record.
+    (let ((fields (ebdb-record-current-fields keep))
+          (mails (ebdb-record-mail keep nil nil t))
+          (ebdb-create-update-roles nil)
+          plan)
+      (cl-labels
+          ((add (slot field &optional old)
+             (push (list slot field old) plan)
+             (push (cons slot field) fields)))
+        (dolist (entry (ebdb-record-current-fields drop))
+          (let* ((slot (car entry))
+                 (field (cdr entry))
+                 (same-slot (mapcar #'cdr
+                                    (seq-filter
+                                     (lambda (e) (eq (car e) slot))
+                                     fields))))
+            (when field
+              (cond
+               ((memq slot '(name aka))
+                (unless (or (equal field (slot-value keep 'name))
+                            (member (cons 'aka field) fields))
+                  (add 'aka (clone field))))
+               ((eq slot 'mail)
+                (unless (seq-some
+                         (lambda (m)
+                           (string-equal (downcase (slot-value m 'mail))
+                                         (downcase (slot-value field 'mail))))
+                         mails)
+                  (let ((new (clone field)))
+                    (when (and (eq (slot-value new 'priority) 'primary)
+                               (object-assoc 'primary 'priority mails))
+                      (setf (slot-value new 'priority) 'normal))
+                    (add slot new)
+                    (push new mails))))
+               ((member field same-slot))
+               ((and (eq slot 'notes) (car same-slot))
+                (let ((old (car same-slot)))
+                  (add slot
+                       (clone old :notes
+                              (concat (ebdb-string old) "\n\n"
+                                      (ebdb-string field)))
+                       old)))
+               ((and (object-of-class-p field 'ebdb-field-tags)
+                     (seq-find (lambda (f)
+                                 (object-of-class-p f 'ebdb-field-tags))
+                               same-slot))
+                (let ((old (seq-find
+                            (lambda (f)
+                              (object-of-class-p f 'ebdb-field-tags))
+                            same-slot)))
+                  (add slot
+                       (clone old :tags
+                              (seq-uniq
+                               (append (slot-value old 'tags)
+                                       (slot-value field 'tags))))
+                       old)))
+               ((and same-slot
+                     (or (not (listp (slot-value keep slot)))
+                         (and (object-of-class-p field 'ebdb-field-singleton)
+                              (seq-some
+                               (lambda (f)
+                                 (object-of-class-p f (eieio-object-class field)))
+                               same-slot))))
+                (user-error "Conflicting field: %s" (ebdb-string field)))
+               (t (add slot (clone field))))))))
+      (when (yes-or-no-p (format "Merge %s INTO %s and delete source? "
+                                 (ebdb-string drop) (ebdb-string keep)))
+        (ebdb-with-record-edits keep
+          (dolist (edit (nreverse plan))
+            (pcase-let ((`(,slot ,field ,old) edit))
+              (when old
+                (ebdb-record-delete-field keep old slot))
+              (unless (equal field (ebdb-record-insert-field keep field slot))
+                (error "Could not insert %s; source not deleted"
+                       (ebdb-string field)))))
+          (ebdb-delete-record drop)
+          (ebdb-redisplay-records drop 'remove t)
+          ;; Deleting the source may remove shared completion strings.
+          (dolist (mail (ebdb-record-mail keep nil nil t))
+            (ebdb-init-field mail keep))
+          (ebdb-redisplay-records keep 'unmark t)
+          (ebdb-redisplay-records keep 'reformat t)
+          (message "Merged records; save with s"))))))
+
 (provide 'sqrt-mail)

@@ -480,6 +480,7 @@ And notmuch settings:
    (notmuch-wash-cited-text :foreground (doom-color 'yellow)))
   (setq notmuch-address-command 'as-is)
   :config
+  (require 'ebdb)
   (setq notmuch-fcc-dirs
         '(("pvkorytov@etu.ru" . "pvkorytov_etu_mbox/Sent")
           (".*" . "sent")))
