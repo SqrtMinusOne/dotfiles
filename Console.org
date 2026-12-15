@@ -1051,26 +1051,35 @@ export DISPLAY=:0
 export GIT_TERMINAL_PROMPT=0
 
 repo="${1:-.}"
+quiet_seconds=300
+pulled=no
+pushed=no
 
 notify() {
-    notify-send \
-        --app-name="Git auto-sync" \
-        "Git sync: $repo" "$*" || true
+    notify-send --app-name="Git auto-sync" "Git sync: $repo" "$*" || true
 }
 
 die() {
     printf 'ERROR: %s: %s\n' "$repo" "$*" >&2
-    notify-send \
-        --app-name="Git auto-sync" \
-        --urgency=critical \
+    notify-send --app-name="Git auto-sync" --urgency=critical \
         "Git sync: $repo" "$*" || true
     exit 1
+}
+
+notify_if_changed() {
+    if [[ "$pushed" == yes || "$pulled" == yes ]]; then
+        notify "Pushed: $pushed, Pulled: $pulled"
+    fi
+}
+
+skip() {
+    notify_if_changed
+    exit 0
 }
 
 # Resolve the repository root.
 repo_root=$(git -C "$repo" rev-parse --show-toplevel) \
     || die "Not a Git repository"
-
 repo="$repo_root"
 cd "$repo"
 git_dir=$(git rev-parse --absolute-git-dir)
@@ -1079,8 +1088,11 @@ git_dir=$(git rev-parse --absolute-git-dir)
 exec 9>"$git_dir/auto-sync.lock"
 flock -n 9 || exit 0
 
+# Use a private temporary file so git status failures cannot be overlooked.
+status_file=$(mktemp) || die "Cannot create temporary status file"
+trap 'rm -f -- "$status_file"' EXIT
+
 check_emacs() {
-    # Escape the path for use in Emacs Lisp.
     local path="${repo//\\/\\\\}"
     path="${path//\"/\\\"}"
 
@@ -1098,14 +1110,14 @@ check_emacs() {
     ") || die "Cannot query Emacs"
 
     case "$result" in
-        t) exit 0 ;;
+        t) skip ;;
         nil) ;;
         ,*) die "Unexpected response from Emacs: $result" ;;
     esac
 }
 
 check_git_state() {
-    local state
+    local state unmerged
 
     for state in MERGE_HEAD MERGE_AUTOSTASH CHERRY_PICK_HEAD \
                  REVERT_HEAD rebase-merge rebase-apply sequencer; do
@@ -1114,70 +1126,87 @@ check_git_state() {
         fi
     done
 
-    local unmerged
     unmerged=$(git ls-files -u) || die "Cannot inspect index"
+    [[ -z "$unmerged" ]] || die "Unresolved merge conflicts"
+}
 
-    if [[ -n "$unmerged" ]]; then
-        die "Unresolved merge conflicts"
-    fi
+check_recent_changes() {
+    local now cutoff entry path probe mtime
+    now=$(date +%s) || die "Cannot determine current time"
+    cutoff=$((now - quiet_seconds))
+
+    # NUL delimiters handle unusual filenames; disable rename detection
+    # so both the old and new paths are checked independently.
+    git status --porcelain=v1 -z --untracked-files=all --no-renames \
+        > "$status_file" || die "Cannot inspect changed files"
+
+    while IFS= read -r -d '' entry; do
+        path="./${entry:3}"
+        probe="$path"
+
+        # A deleted file has no mtime. Use the nearest existing parent
+        # directory as a conservative approximation of deletion time.
+        while [[ ! -e "$probe" && ! -L "$probe" ]]; do
+            probe="${probe%/*}"
+        done
+
+        mtime=$(stat -c %Y -- "$probe") \
+            || die "Cannot inspect modification time: $path"
+
+        if (( mtime > cutoff )); then
+            printf 'Skipping: recently modified path %q\n' "$path"
+            skip
+        fi
+    done < "$status_file"
 }
 
 check_emacs
 check_git_state
 
-# Do not operate on a detached HEAD.
-git symbolic-ref --quiet HEAD >/dev/null \
-    || die "Detached HEAD"
-
-# Check for previous autostash failures.
+git symbolic-ref --quiet HEAD >/dev/null || die "Detached HEAD"
 [[ ! -e "$git_dir/auto-sync-blocked" ]] \
     || die "Previous autostash requires manual recovery"
 
-pulled=no
-pushed=no
+# Wait for all local changes to settle before pulling.
+check_recent_changes
 
-# Record the repository state before pulling.
 head_before=$(git rev-parse HEAD) || die "Cannot determine HEAD"
 stash_before=$(git rev-parse -q --verify refs/stash || true)
 
-# Pull remote changes.
 pull_status=0
 git pull --no-rebase --ff --autostash --no-edit \
     || pull_status=$?
 
 stash_after=$(git rev-parse -q --verify refs/stash || true)
 
-# Detect autostash application failures.
 if [[ "$stash_before" != "$stash_after" ]]; then
     touch "$git_dir/auto-sync-blocked"
     die "Autostash requires recovery. Check git status and git stash list"
 fi
 
 check_git_state
-
 [[ "$pull_status" -eq 0 ]] || die "Pull failed"
 
 head_after=$(git rev-parse HEAD) || die "Cannot determine HEAD"
-
 if [[ "$head_before" != "$head_after" ]]; then
     pulled=yes
 fi
 
-# Check again in case editing started during the pull.
+# Recheck after pulling, before staging local changes.
 check_emacs
+check_recent_changes
 
-# Stage and commit local changes.
 git add -A || die "Staging failed"
 
 if ! git diff --cached --quiet; then
+    # One final check immediately before committing.
+    check_emacs
+    check_recent_changes
     git commit -m "Autocommit $(date -Iminutes)" \
-        -m "Hostname: $(hostname)" \
-        || die "Commit failed"
+        -m "Hostname: $(hostname)" || die "Commit failed"
 fi
 
-# Push and detect whether any remote refs were updated.
 push_output=$(git push --porcelain) || die "Push failed"
-
 printf '%s\n' "$push_output"
 
 if printf '%s\n' "$push_output" | awk -F '\t' '
@@ -1189,10 +1218,7 @@ if printf '%s\n' "$push_output" | awk -F '\t' '
     pushed=yes
 fi
 
-# Notify only if something changed.
-if [[ "$pushed" == yes || "$pulled" == yes ]]; then
-    notify "Pushed: $pushed, Pulled: $pulled"
-fi
+notify_if_changed
 #+end_src
 
 systemd services and times for my repos:
