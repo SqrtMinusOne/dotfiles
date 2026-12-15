@@ -209,20 +209,20 @@ saving.  Keep the original name characters, UUIDs and record timestamps."
       (when (yes-or-no-p (format "Merge %s INTO %s and delete source? "
                                  (ebdb-string drop) (ebdb-string keep)))
         (ebdb-with-record-edits keep
-          (dolist (edit (nreverse plan))
-            (pcase-let ((`(,slot ,field ,old) edit))
-              (when old
-                (ebdb-record-delete-field keep old slot))
-              (unless (equal field (ebdb-record-insert-field keep field slot))
-                (error "Could not insert %s; source not deleted"
-                       (ebdb-string field)))))
-          (ebdb-delete-record drop)
-          (ebdb-redisplay-records drop 'remove t)
-          ;; Deleting the source may remove shared completion strings.
-          (dolist (mail (ebdb-record-mail keep nil nil t))
-            (ebdb-init-field mail keep))
-          (ebdb-redisplay-records keep 'unmark t)
-          (ebdb-redisplay-records keep 'reformat t)
-          (message "Merged records; save with s"))))))
+                                (dolist (edit (nreverse plan))
+                                  (pcase-let ((`(,slot ,field ,old) edit))
+                                    (when old
+                                      (ebdb-record-delete-field keep old slot))
+                                    (unless (equal field (ebdb-record-insert-field keep field slot))
+                                      (error "Could not insert %s; source not deleted"
+                                             (ebdb-string field)))))
+                                (ebdb-delete-record drop)
+                                (ebdb-redisplay-records drop 'remove t)
+                                ;; Deleting the source may remove shared completion strings.
+                                (dolist (mail (ebdb-record-mail keep nil nil t))
+                                  (ebdb-init-field mail keep))
+                                (ebdb-redisplay-records keep 'unmark t)
+                                (ebdb-redisplay-records keep 'reformat t)
+                                (message "Merged records; save with s"))))))
 
 (provide 'sqrt-mail)
