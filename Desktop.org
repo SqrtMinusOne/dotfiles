@@ -4313,6 +4313,7 @@ This section generates manifests for various desktop software that I'm using.
 | dev      | libvirt                |          |
 | dev      | git-filter-repo        |          |
 | dev      | nodejs                 |          |
+| dev      | jdk25-openjdk          |          |
 | dev      | jdk21-openjdk          |          |
 | dev      | jdk17-openjdk          |          |
 | dev      | go                     |          |
