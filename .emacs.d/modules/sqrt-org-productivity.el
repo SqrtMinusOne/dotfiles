@@ -620,7 +620,7 @@ and lots of comments which are too long for my Emacs config."
 (defun my/org-focus--find-by-id (id)
   "Find focus by ID.  Return nil if not found."
   (car (org-ql-query
-         :select 'element-with-markers
+         :select #'my/org-focus--select-focus
          :from my/org-focus-file
          :where `(property "ID" ,id))))
 
@@ -2449,7 +2449,7 @@ Confirm with C-c C-c, or cancel with C-c C-k."
    :states '(insert)
    :keymaps '(org-mode-map)
    "C-c o" #'my/org-focus-insert-link
-   "C-c t" #'my/org-insert-task-link))
+   "C-c a" #'my/org-insert-task-link))
 
 (use-package org-journal
   :straight t

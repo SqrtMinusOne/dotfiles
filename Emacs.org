@@ -7044,11 +7044,6 @@ Then, I want a view with grouping like: day / focus / task, i.e., all tasks in a
 
 TODO:
 - Check the integrity of focus ids: all referenced focus ids exist and are unique.
-- Add effort aggregation to focus view
-- Add org-clock-agg integration
-- Views:
-  - Agenda view
-  - Backlog per focus vief
 - GitLab integration?
 - Review delegated tasks somehow
 - Review: no backlog in areas
@@ -7113,7 +7108,7 @@ A function to find one focus by id:
 (defun my/org-focus--find-by-id (id)
   "Find focus by ID.  Return nil if not found."
   (car (org-ql-query
-         :select 'element-with-markers
+         :select #'my/org-focus--select-focus
          :from my/org-focus-file
          :where `(property "ID" ,id))))
 #+end_src
@@ -9188,7 +9183,7 @@ Local keybindings
    :states '(insert)
    :keymaps '(org-mode-map)
    "C-c o" #'my/org-focus-insert-link
-   "C-c t" #'my/org-insert-task-link))
+   "C-c a" #'my/org-insert-task-link))
 #+end_src
 
 *** Org Journal
@@ -9741,9 +9736,6 @@ I want two general things from the workflow:
 - to reflect on what I've done over the past week.
 
 For the second point I'll try to collect data from various sources and add the data to my review template.
-
-TODO:
-- Implement a function to auto-create recurring tasks
 
 **** Data from git
 First, as I have [[file:Console.org::=autocommit=][autocommit]] set up in my org directory, here is a function to get an alist of changed files in a form =(status . path)=. The =rev= parameter can be a commit, tag, etc. but here I'm interested in the date form (e.g. =@{2021-08-30}=).
