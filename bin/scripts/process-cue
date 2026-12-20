@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# [[file:../../Console.org::*=process-cue=][=process-cue=:1]]
+FLAC_NAME="${1%.cue}.flac"
+FOLDER="${1%.cue}-split"
+
+if [[ ! -f "$FLAC_NAME" ]]; then
+    echo "File do not exists"
+    exit 1
+fi
+
+cuebreakpoints "$1" | shnsplit -o flac "$FLAC_NAME"
+cuetag.sh "$1" split-*.flac
+mkdir -p "$FOLDER"
+mv split-*.flac "$FOLDER"
+# =process-cue=:1 ends here

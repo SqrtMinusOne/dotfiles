@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# [[file:../../Console.org::*Bubblewrap wrapper][Bubblewrap wrapper:1]]
+set -euo pipefail
+
+state="$HOME/.local/share/pi-sandbox"
+mkdir -p "$state"
+
+cwd="$(pwd -P)"
+home="$(realpath "$HOME")"
+
+if [[ "$cwd" == / || "$cwd" == "$home" || "$home" == "$cwd/"* ]]; then
+    echo "Refusing to expose $cwd"
+    exit 1
+fi
+
+exec bwrap \
+    --unshare-all \
+    --unshare-user \
+    --disable-userns \
+    --share-net \
+    --die-with-parent \
+    --bind "$state" /home/pavel \
+    --bind "$cwd" "$cwd" \
+    --chdir "$cwd" \
+    --ro-bind "/home/pavel/.pi/" "/home/pavel/.pi/" \
+    --ro-bind /usr /usr \
+    --ro-bind /etc /etc \
+    --ro-bind "/home/pavel/.bashrc" "/home/pavel/.bashrc" \
+    --ro-bind "/home/pavel/.config/fish/" "/home/pavel/.config/fish/" \
+    --ro-bind "/opt/shell-color-scripts/" "/opt/shell-color-scripts/" \
+    --ro-bind "/run/systemd/resolve/" "/run/systemd/resolve/" \
+    --symlink usr/bin /bin \
+    --symlink usr/bin /sbin \
+    --symlink usr/lib /lib \
+    --symlink usr/lib /lib64 \
+    --ro-bind "/home/pavel/bin/" "/home/pavel/bin/" \
+    --proc /proc \
+    --dev /dev \
+    --perms 1777 --tmpfs /tmp \
+    --clearenv \
+    --setenv HOME /home/pavel \
+    --setenv PATH /home/pavel/bin/scripts:/home/pavel/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/opt/cuda/bin:/usr/lib/jvm/default/bin \
+    --setenv SHELL /bin/bash \
+    --setenv TERM "${TERM:-xterm-256color}" \
+    --setenv LANG C.UTF-8 \
+    --new-session \
+    /usr/bin/script -q -e -c '/bin/bash -i' /dev/null
+# Bubblewrap wrapper:1 ends here
