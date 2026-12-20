@@ -1,5 +1,6 @@
 arch = {
   packages = [
+    "onnxruntime-opt-cuda",
     "nvidia-container-toolkit",
     "nvidia-open",
     "nvidia-utils",

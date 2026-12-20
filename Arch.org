@@ -364,6 +364,7 @@ NVIDIA drivers & AI stuff for violet
 | nvidia   | nvidia-utils             |
 | nvidia   | nvidia-open              |
 | nvidia   | nvidia-container-toolkit |
+| nvidia   | onnxruntime-opt-cuda     |
 
 AI
 | Category | Arch dependency     |
